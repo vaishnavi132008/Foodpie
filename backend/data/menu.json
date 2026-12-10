@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Margherita Pizza",
+    "category": "Pizza",
+    "price": 249,
+    "vegetarian": true,
+    "restaurant": "Pizza Paradise"
+  },
+  {
+    "name": "Pepperoni Feast",
+    "category": "Pizza",
+    "price": 329,
+    "vegetarian": false,
+    "restaurant": "Pizza Paradise"
+  },
+  {
+    "name": "Classic Cheese Burger",
+    "category": "Burgers",
+    "price": 179,
+    "vegetarian": false,
+    "restaurant": "Burger Boulevard"
+  },
+  {
+    "name": "Veggie Crunch Burger",
+    "category": "Burgers",
+    "price": 149,
+    "vegetarian": true,
+    "restaurant": "Burger Boulevard"
+  },
+  {
+    "name": "Masala Dosa",
+    "category": "South Indian",
+    "price": 99,
+    "vegetarian": true,
+    "restaurant": "Dosa Express"
+  },
+  {
+    "name": "Idli Sambar",
+    "category": "South Indian",
+    "price": 79,
+    "vegetarian": true,
+    "restaurant": "Dosa Express"
+  },
+  {
+    "name": "Chicken Biriyani",
+    "category": "Biriyani",
+    "price": 279,
+    "vegetarian": false,
+    "restaurant": "Royal Biriyani House"
+  },
+  {
+    "name": "Veg Biriyani",
+    "category": "Biriyani",
+    "price": 219,
+    "vegetarian": true,
+    "restaurant": "Royal Biriyani House"
+  }
+]

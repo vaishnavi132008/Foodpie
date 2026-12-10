@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Pizza Paradise",
+    "speciality": "Pizza"
+  },
+  {
+    "name": "Burger Boulevard",
+    "speciality": "Burgers"
+  },
+  {
+    "name": "Dosa Express",
+    "speciality": "South Indian"
+  },
+  {
+    "name": "Spice Kingdom",
+    "speciality": "Indian food"
+  },
+  {
+    "name": "Wok & Roll",
+    "speciality": "Chinese food"
+  },
+  {
+    "name": "Juice Junction",
+    "speciality": "Juices"
+  },
+  {
+    "name": "Sweet Heaven",
+    "speciality": "Desserts"
+  },
+  {
+    "name": "Royal Biriyani House",
+    "speciality": "Biriyani"
+  }
+]

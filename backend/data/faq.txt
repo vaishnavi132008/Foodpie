@@ -1,0 +1,5 @@
+FOODORA FAQ
+Is payment real? No. The starter project simulates payment and does not process real payments.
+Can I track my order? The demo displays simulated order statuses; it is not live rider tracking.
+Can I ask about menu items? Yes. Ask about food names, categories, vegetarian status, listed sample prices and restaurants.
+What if the answer is not in the knowledge base? The assistant should say it cannot confirm instead of guessing.

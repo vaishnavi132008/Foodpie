@@ -1,0 +1,8 @@
+FOODORA - Website knowledge
+FOODORA is a food ordering demo website. Visitors can explore food categories, restaurants, offers and food details.
+The sample categories in the starter project are Pizza, Burgers, South Indian, North Indian, Chinese, Biriyani, Desserts, Ice Cream, Milkshakes, Fresh Juices, Snacks and Healthy Food.
+The sample restaurants are Pizza Paradise, Burger Boulevard, Dosa Express, Spice Kingdom, Wok & Roll, Juice Junction, Sweet Heaven and Royal Biriyani House.
+The demo cart supports adding food and changing quantities. The demo checkout and payment flows are simulations, not real payment processing.
+The demo order tracking statuses are Order Placed, Preparing Food, Ready for Pickup, Out for Delivery and Delivered. Tracking is simulated.
+The starter project contains sample promotional codes FOODORA20 (20 percent off) and MANGO50 (50 rupees off orders above 200 rupees). The sample delivery charge is 40 rupees, with free delivery above 500 rupees.
+Do not treat these sample values as live offers or live operational policies. Confirm current details from the actual FOODORA website before publishing.
