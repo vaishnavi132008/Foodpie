@@ -4,3 +4,5 @@ SQLAlchemy==2.0.40
 pydantic[email]==2.11.4
 openai>=1.68.0
 psycopg[binary]==3.2.9
+chromadb[fastembed]>=0.6.3,<1.0.0
+pypdf>=5.4.0
