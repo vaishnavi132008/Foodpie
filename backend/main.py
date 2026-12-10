@@ -211,63 +211,90 @@ def delete_knowledge(knowledge_id:int,db:Session=Depends(get_db)):
     k=db.get(Knowledge,knowledge_id)
     if not k: raise HTTPException(404,'Knowledge item not found')
     db.delete(k); db.commit(); return {'message':'Knowledge item deleted'}
+
 @app.post('/api/chat')
 def chat(data: ChatIn, db: Session = Depends(get_db)):
     question = data.message.strip()
+
     if not question:
         raise HTTPException(400, 'Message cannot be empty')
 
+    api_key = os.getenv('GROQ_API_KEY')
+
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail='GROQ_API_KEY is not configured'
+        )
+
     context = retrieve_context(question, db)
-    api_key = os.getenv('OPENAI_API_KEY')
 
-    if api_key:
-        try:
-            from openai import OpenAI
-            client = OpenAI(api_key=api_key)
-            ctx = '\\n'.join(
-                f"{item['title']}: {item['content']}" for item in context
-            ) or 'No matching FOODORA information was found.'
+    ctx = '\n\n'.join(
+        f"{item['title']}: {item['content']}"
+        for item in context
+    )
 
-            prompt = f"""You are FOODORA's friendly website assistant.
-Answer the visitor using only the retrieved FOODORA context below.
-If the answer is not present, clearly say you do not have that exact information
-and suggest contacting FOODORA support. Do not invent prices, policies, live
-delivery information, or order data. Keep answers concise.
+    if not ctx:
+        ctx = 'No matching FOODORA information was found.'
 
-Retrieved FOODORA context:
+    prompt = f"""You are FOODORA's friendly website assistant.
+
+Answer the visitor using the FOODORA information below.
+If the answer is not available, clearly say so.
+Never invent prices, discounts, restaurant details,
+payment policies or live delivery information.
+
+FOODORA INFORMATION:
 {ctx}
 
-Visitor question: {question}"""
+VISITOR QUESTION:
+{question}
+"""
 
-            response = client.responses.create(
-                model=os.getenv('OPENAI_MODEL', 'gpt-4o-mini'),
-                input=prompt
-            )
-            reply = response.output_text
-            return {
-                'reply': reply or 'Sorry, I could not prepare a reply.',
-                'mode': 'openai-rag',
-                'sources': [item['title'] for item in context]
-            }
-        except Exception as exc:
-            # Keep the API usable if the OpenAI service is temporarily unavailable.
-            print('OpenAI request failed:', repr(exc))
+    try:
+        from openai import OpenAI
 
-    if context:
+        client = OpenAI(
+            api_key=api_key,
+            base_url='https://api.groq.com/openai/v1'
+        )
+
+        response = client.chat.completions.create(
+            model=os.getenv(
+                'GROQ_MODEL',
+                'openai/gpt-oss-20b'
+            ),
+            messages=[
+                {
+                    'role': 'system',
+                    'content': 'You are a helpful FOODORA website assistant.'
+                },
+                {
+                    'role': 'user',
+                    'content': prompt
+                }
+            ]
+        )
+
+        reply = response.choices[0].message.content
+
+        if not reply:
+            raise ValueError('Empty response from Groq')
+
         return {
-            'reply': 'Here is what I found on FOODORA: ' +
-                     ' '.join(item['content'] for item in context[:2]),
-            'mode': 'rag-fallback',
-            'sources': [item['title'] for item in context]
+            'reply': reply,
+            'mode': 'groq-rag',
+            'sources': [
+                item['title'] for item in context
+            ]
         }
 
-    return {
-        'reply': 'I could not find that in the FOODORA website information. '
-                 'Please ask me about the menu, restaurants, offers, cart, '
-                 'payment, or order tracking.',
-        'mode': 'rag-fallback',
-        'sources': []
-    }
+    except Exception as exc:
+        print('Groq request failed:', repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail='Groq AI request failed. Check Render logs.'
+        )
 
 @app.on_event('startup')
 def startup_seed():
