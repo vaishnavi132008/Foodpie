@@ -2,7 +2,7 @@ import os, hashlib, json
 from pathlib import Path
 from typing import List, Dict
 import chromadb
-from chromadb.utils.embedding_functions import FastEmbedEmbeddingFunction
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 BASE_DIR=Path(__file__).resolve().parents[1]
 DATA_DIR=BASE_DIR/"data"
@@ -10,7 +10,7 @@ CHROMA_DIR=Path(os.getenv("CHROMA_PATH",str(BASE_DIR/"chroma_db")))
 CHROMA_DIR.mkdir(parents=True,exist_ok=True)
 DATA_DIR.mkdir(parents=True,exist_ok=True)
 
-embedding_fn=FastEmbedEmbeddingFunction(model_name="BAAI/bge-small-en-v1.5")
+embedding_fn = DefaultEmbeddingFunction()
 client=chromadb.PersistentClient(path=str(CHROMA_DIR))
 collection=client.get_or_create_collection(
     name="foodora_knowledge",
