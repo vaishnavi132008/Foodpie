@@ -175,126 +175,74 @@ def delete_order(order_id:int,db:Session=Depends(get_db)):
     if not o: raise HTTPException(404,'Order not found')
     db.delete(o); db.commit(); return {'message':'Order deleted'}
 
-# RAG: retrieve relevant Foodora knowledge, then send retrieved context to OpenAI.
-DEFAULT_KNOWLEDGE = [
- ('About FOODORA','FOODORA is a food ordering demo website. It lets visitors explore food categories, restaurants, offers, and food details.'),
- ('Food menu','Food categories include Pizza, Burgers, South Indian, North Indian, Chinese, Biriyani, Desserts, Ice Cream, Milkshakes, Fresh Juices, Snacks, and Healthy Food.'),
- ('Restaurants','The sample restaurants are Pizza Paradise, Burger Boulevard, Dosa Express, Spice Kingdom, Wok & Roll, Juice Junction, Sweet Heaven, and Royal Biriyani House.'),
- ('Cart and checkout','Customers can add food to the cart, change quantities, apply FOODORA20 for 20 percent off or MANGO50 for 50 rupees off orders above 200 rupees, and proceed to checkout.'),
- ('Payment','Payment choices shown in this demo are UPI, Card, and Cash on Delivery. Payments are simulated; the demo does not collect real payment details.'),
- ('Delivery','The demo order tracking shows Order Placed, Preparing Food, Ready for Pickup, Out for Delivery, and Delivered. The displayed tracking is simulated.'),
- ('Offers','FOODORA20 gives 20 percent off. MANGO50 gives 50 rupees off when subtotal is at least 200 rupees. Delivery is free above 500 rupees; otherwise the demo delivery charge is 40 rupees.'),
- ('Account','Visitors can use the Login and Register forms. The current frontend prototype stores its demo session in the browser.'),
-]
-def seed_knowledge(db):
-    if db.query(Knowledge).count()==0:
-        for title,content in DEFAULT_KNOWLEDGE: db.add(Knowledge(title=title,content=content))
-        db.commit()
-def tokenize(s): return set(re.findall(r'[a-z0-9]+',s.lower()))
-def retrieve_context(question, db, top_k=4):
-    seed_knowledge(db); q=tokenize(question)
-    docs=db.query(Knowledge).all(); scored=[]
-    for d in docs:
-        words=tokenize(d.title+' '+d.content)
-        score=len(q & words) / max(1,len(q | words))
-        if score: scored.append((score,d))
-    scored.sort(key=lambda x:x[0],reverse=True)
-    return [{'title':d.title,'content':d.content,'score':round(s,3)} for s,d in scored[:top_k]]
+
+# RAG: semantic retrieval from FOODORA documents, followed by Grok generation.
+from rag.engine import sync_knowledge, retrieve_context
+
 @app.post('/api/knowledge',status_code=201)
 def add_knowledge(data:KnowledgeIn,db:Session=Depends(get_db)):
-    k=Knowledge(**data.model_dump()); db.add(k); db.commit(); db.refresh(k); return {'id':k.id,'title':k.title,'content':k.content,'source':k.source}
+    k=Knowledge(**data.model_dump()); db.add(k); db.commit(); db.refresh(k)
+    # The vector index is synchronized on the next chat request.
+    return {'id':k.id,'title':k.title,'content':k.content,'source':k.source}
+
 @app.get('/api/knowledge')
 def list_knowledge(db:Session=Depends(get_db)):
-    seed_knowledge(db); return [{'id':k.id,'title':k.title,'content':k.content,'source':k.source} for k in db.query(Knowledge).all()]
+    seed_knowledge(db)
+    return [{'id':k.id,'title':k.title,'content':k.content,'source':k.source} for k in db.query(Knowledge).all()]
+
 @app.delete('/api/knowledge/{knowledge_id}')
 def delete_knowledge(knowledge_id:int,db:Session=Depends(get_db)):
     k=db.get(Knowledge,knowledge_id)
     if not k: raise HTTPException(404,'Knowledge item not found')
-    db.delete(k); db.commit(); return {'message':'Knowledge item deleted'}
+    db.delete(k); db.commit()
+    return {'message':'Knowledge item deleted'}
 
 @app.post('/api/chat')
 def chat(data: ChatIn, db: Session = Depends(get_db)):
-    question = data.message.strip()
-
+    question=data.message.strip()
     if not question:
-        raise HTTPException(400, 'Message cannot be empty')
+        raise HTTPException(400,'Message cannot be empty')
 
-    api_key = os.getenv('GROQ_API_KEY')
-
+    # Refresh vector index from DB knowledge + files in backend/data.
+    sync_knowledge(db)
+    context=retrieve_context(question, top_k=5)
+    api_key=os.getenv('XAI_API_KEY')
     if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail='GROQ_API_KEY is not configured'
-        )
-
-    context = retrieve_context(question, db)
-
-    ctx = '\n\n'.join(
-        f"{item['title']}: {item['content']}"
-        for item in context
-    )
-
-    if not ctx:
-        ctx = 'No matching FOODORA information was found.'
-
-    prompt = f"""You are FOODORA's friendly website assistant.
-
-Answer the visitor using the FOODORA information below.
-If the answer is not available, clearly say so.
-Never invent prices, discounts, restaurant details,
-payment policies or live delivery information.
-
-FOODORA INFORMATION:
-{ctx}
-
-VISITOR QUESTION:
-{question}
-"""
+        raise HTTPException(503,'Grok is not configured. Add XAI_API_KEY in the backend environment.')
 
     try:
         from openai import OpenAI
+        client=OpenAI(api_key=api_key,base_url='https://api.x.ai/v1')
+        ctx='\\n\\n'.join(
+            f"Source: {item['source']}\\nContent: {item['content']}"
+            for item in context
+        ) or 'No relevant FOODORA information was retrieved.'
 
-        client = OpenAI(
-            api_key=api_key,
-            base_url='https://api.groq.com/openai/v1'
-        )
+        prompt=f"""You are FOODORA's helpful website assistant.
+Answer the visitor using only the retrieved FOODORA context below.
+Do not invent menu items, prices, restaurant details, discounts, delivery status,
+or policies. If the context does not contain the answer, say that you cannot
+confirm that information and suggest contacting FOODORA support.
+Keep the answer friendly and concise.
 
-        response = client.chat.completions.create(
-            model=os.getenv(
-                'GROQ_MODEL',
-                'openai/gpt-oss-20b'
-            ),
+Retrieved FOODORA context:
+{ctx}
+
+Visitor question: {question}"""
+
+        response=client.chat.completions.create(
+            model=os.getenv('GROK_MODEL','grok-3-mini'),
             messages=[
-                {
-                    'role': 'system',
-                    'content': 'You are a helpful FOODORA website assistant.'
-                },
-                {
-                    'role': 'user',
-                    'content': prompt
-                }
-            ]
+                {'role':'system','content':'You are FOODORA customer support. Ground every factual answer in the supplied retrieved context.'},
+                {'role':'user','content':prompt}
+            ],
+            temperature=0.2
         )
-
-        reply = response.choices[0].message.content
-
-        if not reply:
-            raise ValueError('Empty response from Groq')
-
-        return {
-            'reply': reply,
-            'mode': 'groq-rag',
-            'sources': [
-                item['title'] for item in context
-            ]
-        }
-
+        reply=response.choices[0].message.content or 'Sorry, I could not prepare a reply.'
+        return {'reply':reply,'mode':'grok-rag','sources':[x['source'] for x in context]}
     except Exception as exc:
-        print('Groq request failed:', repr(exc))
-        raise HTTPException(
-            status_code=502,
-            detail='Groq AI request failed. Check Render logs.'
-        )
+        print('Grok request failed:',repr(exc))
+        raise HTTPException(502,'Grok could not answer right now. Check the Grok API key, model and service status.')
 
 @app.on_event('startup')
 def startup_seed():
