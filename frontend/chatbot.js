@@ -12,7 +12,19 @@
     bubble(message,'user');input.value='';const waiting=bubble('Thinking...','bot');
     try{const base=api();if(!base||base.includes('YOUR-FOODORA'))throw new Error('Backend URL is not configured yet.');
       const res=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});
-      if(!res.ok)throw new Error('The assistant service returned an error.');const data=await res.json();waiting.textContent=data.reply||'Sorry, no reply received.';
+      const responseText = await res.text();
+
+console.log("Backend status:", res.status);
+console.log("Backend response:", responseText);
+
+if (!res.ok) {
+    throw new Error(
+        "HTTP " + res.status + ": " + responseText
+    );
+}
+
+const data = JSON.parse(responseText);
+waiting.textContent = data.reply || "No reply received.";waiting.textContent=data.reply||'Sorry, no reply received.';
     }catch(err){waiting.textContent = 'Error: ' + err.message;console.error(err);}
   });
 })();
