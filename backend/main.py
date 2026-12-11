@@ -284,7 +284,7 @@ Visitor question: {question}"""
 def startup_seed():
     db=SessionLocal()
     try:
-        seed_knowledge(db)
+        sync_knowledge(db)
         if db.query(Food).count()==0:
             sample=[('Margherita Pizza','Pizza',249,True,'Pizza Paradise'),('Pepperoni Feast','Pizza',329,False,'Pizza Paradise'),('Classic Cheese Burger','Burgers',179,False,'Burger Boulevard'),('Veggie Crunch Burger','Burgers',149,True,'Burger Boulevard'),('Masala Dosa','South Indian',99,True,'Dosa Express'),('Idli Sambar','South Indian',79,True,'Dosa Express'),('Chicken Biriyani','Biriyani',279,False,'Royal Biriyani House'),('Veg Biriyani','Biriyani',219,True,'Royal Biriyani House')]
             for n,c,p,v,r in sample: db.add(Food(name=n,category=c,price=p,vegetarian=v,restaurant=r,description=f'{n} from {r}.'))
