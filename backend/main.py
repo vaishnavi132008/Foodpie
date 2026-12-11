@@ -4,11 +4,13 @@ import json
 import secrets
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List, Any
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+
 from pydantic import BaseModel
+
 from sqlalchemy import (
     create_engine,
     Column,
@@ -19,7 +21,12 @@ from sqlalchemy import (
     DateTime,
     Text
 )
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
+
+from sqlalchemy.orm import (
+    declarative_base,
+    sessionmaker,
+    Session
+)
 
 
 # ==========================================
@@ -64,16 +71,23 @@ Base = declarative_base()
 # ==========================================
 
 class User(Base):
+
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), nullable=False)
-    email = Column(String(200), unique=True, index=True, nullable=False)
+    email = Column(
+        String(200),
+        unique=True,
+        index=True,
+        nullable=False
+    )
     phone = Column(String(30), default="")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class Food(Base):
+
     __tablename__ = "foods"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -86,6 +100,7 @@ class Food(Base):
 
 
 class Order(Base):
+
     __tablename__ = "orders"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -96,12 +111,16 @@ class Order(Base):
     address = Column(Text, nullable=False)
     items_json = Column(Text, nullable=False)
     total = Column(Float, nullable=False)
-    payment_method = Column(String(60), default="Cash on Delivery")
+    payment_method = Column(
+        String(60),
+        default="Cash on Delivery"
+    )
     status = Column(String(60), default="Order Placed")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class Knowledge(Base):
+
     __tablename__ = "knowledge"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -124,9 +143,18 @@ app = FastAPI(
     description="FOODORA CRUD, Database and RAG Chatbot API"
 )
 
+
+# ==========================================
+# CORS CONFIGURATION
+# ==========================================
+
 origins = [
     x.strip()
-    for x in os.getenv("CORS_ORIGINS", "*").split(",")
+    for x in os.getenv(
+        "CORS_ORIGINS",
+        "*"
+    ).split(",")
+    if x.strip()
 ]
 
 app.add_middleware(
@@ -143,10 +171,12 @@ app.add_middleware(
 # ==========================================
 
 def get_db():
+
     db = SessionLocal()
 
     try:
         yield db
+
     finally:
         db.close()
 
@@ -156,12 +186,14 @@ def get_db():
 # ==========================================
 
 class UserIn(BaseModel):
+
     name: str
     email: str
     phone: Optional[str] = ""
 
 
 class FoodIn(BaseModel):
+
     name: str
     category: str = ""
     price: float
@@ -171,27 +203,41 @@ class FoodIn(BaseModel):
 
 
 class OrderIn(BaseModel):
+
     customer_name: str
     email: str = ""
     phone: str = ""
     address: str
-    items: list
+    items: List[Any]
     total: float
     payment_method: str = "Cash on Delivery"
 
 
 class StatusIn(BaseModel):
+
     status: str
 
 
 class KnowledgeIn(BaseModel):
+
     title: str
     content: str
     source: str = "Foodora website"
 
 
 class ChatIn(BaseModel):
+
     message: str
+
+
+# ==========================================
+# RAG KNOWLEDGE ENGINE
+# ==========================================
+
+from rag.engine import (
+    sync_knowledge,
+    retrieve_context
+)
 
 
 # ==========================================
@@ -200,6 +246,7 @@ class ChatIn(BaseModel):
 
 @app.get("/")
 def root():
+
     return {
         "message": "FOODORA API is running",
         "docs": "/docs",
@@ -208,11 +255,25 @@ def root():
 
 
 @app.get("/health")
-def health():
-    return {
-        "status": "ok",
-        "database": "connected"
-    }
+def health(db: Session = Depends(get_db)):
+
+    try:
+
+        db.execute(
+            __import__("sqlalchemy").text("SELECT 1")
+        )
+
+        return {
+            "status": "ok",
+            "database": "connected"
+        }
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed"
+        )
 
 
 # ==========================================
@@ -224,9 +285,14 @@ def create_user(
     data: UserIn,
     db: Session = Depends(get_db)
 ):
-    if db.query(User).filter(
-        User.email == data.email.lower()
-    ).first():
+
+    email = data.email.strip().lower()
+
+    existing = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if existing:
 
         raise HTTPException(
             409,
@@ -235,7 +301,7 @@ def create_user(
 
     obj = User(
         name=data.name,
-        email=data.email.lower(),
+        email=email,
         phone=data.phone or ""
     )
 
@@ -261,7 +327,9 @@ def list_users(db: Session = Depends(get_db)):
             "email": u.email,
             "phone": u.phone
         }
-        for u in db.query(User).order_by(User.id.desc()).all()
+        for u in db.query(User).order_by(
+            User.id.desc()
+        ).all()
     ]
 
 
@@ -296,8 +364,22 @@ def update_user(
     if not u:
         raise HTTPException(404, "User not found")
 
+    email = data.email.strip().lower()
+
+    duplicate = db.query(User).filter(
+        User.email == email,
+        User.id != user_id
+    ).first()
+
+    if duplicate:
+
+        raise HTTPException(
+            409,
+            "Email already registered"
+        )
+
     u.name = data.name
-    u.email = data.email.lower()
+    u.email = email
     u.phone = data.phone or ""
 
     db.commit()
@@ -325,7 +407,9 @@ def delete_user(
     db.delete(u)
     db.commit()
 
-    return {"message": "User deleted"}
+    return {
+        "message": "User deleted"
+    }
 
 
 # ==========================================
@@ -369,11 +453,17 @@ def list_foods(
     q = db.query(Food)
 
     if search:
-        q = q.filter(Food.name.ilike(f"%{search}%"))
+
+        q = q.filter(
+            Food.name.ilike(f"%{search}%")
+        )
 
     rows = q.order_by(Food.id).all()
 
-    return [food_out(f) for f in rows]
+    return [
+        food_out(f)
+        for f in rows
+    ]
 
 
 @app.get("/api/foods/{food_id}")
@@ -403,6 +493,7 @@ def update_food(
         raise HTTPException(404, "Food not found")
 
     for key, value in data.model_dump().items():
+
         setattr(f, key, value)
 
     db.commit()
@@ -425,7 +516,9 @@ def delete_food(
     db.delete(f)
     db.commit()
 
-    return {"message": "Food deleted"}
+    return {
+        "message": "Food deleted"
+    }
 
 
 # ==========================================
@@ -481,7 +574,9 @@ def list_orders(db: Session = Depends(get_db)):
 
     return [
         order_out(o)
-        for o in db.query(Order).order_by(Order.id.desc()).all()
+        for o in db.query(Order).order_by(
+            Order.id.desc()
+        ).all()
     ]
 
 
@@ -533,15 +628,14 @@ def delete_order(
     db.delete(o)
     db.commit()
 
-    return {"message": "Order deleted"}
+    return {
+        "message": "Order deleted"
+    }
 
 
 # ==========================================
-# RAG KNOWLEDGE ENGINE
+# KNOWLEDGE CRUD APIs
 # ==========================================
-
-from rag.engine import sync_knowledge, retrieve_context
-
 
 @app.post("/api/knowledge", status_code=201)
 def add_knowledge(
@@ -549,11 +643,25 @@ def add_knowledge(
     db: Session = Depends(get_db)
 ):
 
-    k = Knowledge(**data.model_dump())
+    k = Knowledge(
+        **data.model_dump()
+    )
 
     db.add(k)
     db.commit()
     db.refresh(k)
+
+    # Sync only when knowledge is added
+    try:
+
+        sync_knowledge(db)
+
+    except Exception as exc:
+
+        print(
+            "Knowledge sync warning:",
+            repr(exc)
+        )
 
     return {
         "id": k.id,
@@ -586,12 +694,29 @@ def delete_knowledge(
     k = db.get(Knowledge, knowledge_id)
 
     if not k:
-        raise HTTPException(404, "Knowledge item not found")
+        raise HTTPException(
+            404,
+            "Knowledge item not found"
+        )
 
     db.delete(k)
     db.commit()
 
-    return {"message": "Knowledge item deleted"}
+    # Sync after deleting knowledge
+    try:
+
+        sync_knowledge(db)
+
+    except Exception as exc:
+
+        print(
+            "Knowledge sync warning:",
+            repr(exc)
+        )
+
+    return {
+        "message": "Knowledge item deleted"
+    }
 
 
 # ==========================================
@@ -607,6 +732,7 @@ def chat(
     question = data.message.strip()
 
     if not question:
+
         raise HTTPException(
             400,
             "Message cannot be empty"
@@ -615,6 +741,7 @@ def chat(
     api_key = os.getenv("XAI_API_KEY")
 
     if not api_key:
+
         raise HTTPException(
             503,
             "Grok is not configured. Add XAI_API_KEY in Render environment."
@@ -622,23 +749,30 @@ def chat(
 
     try:
 
-        # Retrieve FOODORA information
-        sync_knowledge(db)
-
+        # Retrieve existing FOODORA knowledge.
+        # Do not synchronize the complete database on every chat.
         context = retrieve_context(
             question,
             top_k=5
         )
 
         ctx = "\n\n".join(
-            f"Source: {item['source']}\nContent: {item['content']}"
+            f"Source: {item['source']}\n"
+            f"Content: {item['content']}"
             for item in context
         )
 
         if not ctx:
-            ctx = "No relevant FOODORA knowledge was retrieved."
 
-        # LLM SYSTEM PROMPT
+            ctx = (
+                "No relevant FOODORA knowledge "
+                "was retrieved."
+            )
+
+        # ======================================
+        # BENZ SYSTEM PROMPT
+        # ======================================
+
         system_prompt = f"""
 You are BENZ, the official AI assistant of FOODORA.
 
@@ -736,11 +870,17 @@ FOODORA KNOWLEDGE CONTEXT:
 {ctx}
 """
 
+        # ======================================
+        # GROK API CONNECTION
+        # ======================================
+
         from openai import OpenAI
 
         client = OpenAI(
             api_key=api_key,
-            base_url="https://api.x.ai/v1"
+            base_url="https://api.x.ai/v1",
+            timeout=45.0,
+            max_retries=1
         )
 
         response = client.chat.completions.create(
@@ -764,7 +904,10 @@ FOODORA KNOWLEDGE CONTEXT:
         reply = response.choices[0].message.content
 
         return {
-            "reply": reply or "Sorry, I could not prepare a reply.",
+            "reply": (
+                reply
+                or "Sorry, I could not prepare a reply."
+            ),
             "mode": "grok-rag",
             "sources": [
                 item["source"]
@@ -777,7 +920,10 @@ FOODORA KNOWLEDGE CONTEXT:
 
     except Exception as exc:
 
-        print("Grok RAG error:", repr(exc))
+        print(
+            "Grok RAG error:",
+            repr(exc)
+        )
 
         raise HTTPException(
             502,
@@ -796,10 +942,10 @@ def startup_seed():
 
     try:
 
-        # Synchronize FOODORA PDF, files and database knowledge
+        # Sync FOODORA knowledge once during startup
         sync_knowledge(db)
 
-        # Insert sample foods only if food table is empty
+        # Insert sample foods only if table is empty
         if db.query(Food).count() == 0:
 
             sample = [
@@ -861,7 +1007,13 @@ def startup_seed():
                 )
             ]
 
-            for name, category, price, veg, restaurant in sample:
+            for (
+                name,
+                category,
+                price,
+                veg,
+                restaurant
+            ) in sample:
 
                 db.add(
                     Food(
@@ -870,18 +1022,27 @@ def startup_seed():
                         price=price,
                         vegetarian=veg,
                         restaurant=restaurant,
-                        description=f"{name} from {restaurant}."
+                        description=(
+                            f"{name} from {restaurant}."
+                        )
                     )
                 )
 
             db.commit()
 
-        print("FOODORA application startup completed.")
+        print(
+            "FOODORA application startup completed."
+        )
 
     except Exception as exc:
 
-        print("Startup warning:", repr(exc))
+        print(
+            "Startup error:",
+            repr(exc)
+        )
+
         raise
 
     finally:
+
         db.close()
