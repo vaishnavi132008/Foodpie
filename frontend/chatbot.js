@@ -13,6 +13,6 @@
     try{const base=api();if(!base||base.includes('YOUR-FOODORA'))throw new Error('Backend URL is not configured yet.');
       const res=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});
       if(!res.ok)throw new Error('The assistant service returned an error.');const data=await res.json();waiting.textContent=data.reply||'Sorry, no reply received.';
-    }catch(err){waiting.textContent='I could not connect to the FOODORA assistant. Please check the backend URL and try again.';console.error(err);}
+    }catch(err){waiting.textContent = 'Error: ' + err.message;console.error(err);}
   });
 })();
